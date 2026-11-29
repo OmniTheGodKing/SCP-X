@@ -25,6 +25,8 @@ import { endTurn, reachFor } from "./game/turn";
 import * as scp4b from "./game/scp4b";
 import { generateTown } from "./data/towngen";
 import { mountMission } from "./ui/missionView";
+import { billboardStats, figureSource } from "./ui/billboard";
+import { operativeFigure } from "./ui/scene/people";
 import { esc } from "./ui/util";
 import { mountDebug } from "./ui/debug";
 import { dispatch, type Command } from "./campaign/commands";
@@ -36,6 +38,8 @@ import { transition } from "./ui/audio";
 
 const root = document.getElementById("app")!;
 let campaign: Campaign = loadCampaign() ?? newCampaign({ difficulty: "agent", ironman: false, tutorial: true });   // a first visit starts with the tutorial on
+// UI/UX overhaul: operatives stand on the tactical map as themselves, in the look and kit set in their quarters
+figureSource.op = id => { const o = campaign.roster.find(x => x.id === id); return o ? operativeFigure(campaign, o) : null; };
 resolveInterrupted(campaign);
 if (!campaign.recruits) refreshRecruits(campaign);   // saves from before the recruit pool
 saveCampaign(campaign);
@@ -133,6 +137,8 @@ function showHub() {
 // Handle for automated tests and debugging in the browser console.
 (window as unknown as { __site19: object }).__site19 = {
   get mission() { return S; },
+  // UI/UX overhaul: which units the tactical map drew standing as their own figure in the last frame
+  get standing() { return [...billboardStats.lastFrame]; },
   get campaign() { return campaign; },
   get grid() { return L; },
   sight: sightFrom,

@@ -16,7 +16,7 @@ import { HAIR_COLORS, SKIN, type Look } from "../../data/looks";
 import { FRAMES } from "../../data/mounts";
 import { weaponSide } from "./weapons";
 
-export type Dress = "fatigues" | "field" | "labcoat" | "coveralls" | "guard" | "dclass" | "officer" | "suit";
+export type Dress = "fatigues" | "field" | "labcoat" | "coveralls" | "guard" | "dclass" | "officer" | "suit" | "insurgent" | "civilian";
 export type ArmorKind = "" | "armor" | "armor_light" | "armor_heavy" | "hazmat" | "leadsuit" | "contsuit";
 export interface FigureSpec {
   look: Look;
@@ -34,7 +34,10 @@ export interface FigureSpec {
   attachment?: string;
   /** Uniform research tier (padded jacket, liner, undersuit, harness): visible trim on the fatigues. */
   uniformTier?: number;
-  pose?: "stand" | "work" | "rest";
+  /** "aim": the weapon shouldered and pointed out to the figure's right (the tactical map, firing or on overwatch). */
+  pose?: "stand" | "work" | "rest" | "aim";
+  /** A skin colour that overrides the look's (SCP-049's instances). */
+  skinTone?: string;
   /** Rank stripes on the sleeve (0 to 5). */
   rank?: number;
   injured?: boolean;
@@ -57,6 +60,9 @@ const DRESS: Record<Dress, { coat: string; trousers: string; boots: string; trim
   guard: { coat: "#4f5d6e", trousers: "#434f5e", boots: "#1d1a17", trim: "#c9a45c" },
   dclass: { coat: "#cf7330", trousers: "#c2692b", boots: "#3a3026" },
   suit: { coat: "#2f3237", trousers: "#2b2e33", boots: "#141414" },
+  // Chaos Insurgency irregulars in 1951: war-surplus field jackets dyed dark, civilian trousers, no insignia
+  insurgent: { coat: "#3f3a33", trousers: "#34322e", boots: "#1d1a17", trim: "#7a2a26" },
+  civilian: { coat: "#6a5a45", trousers: "#4a4238", boots: "#2a221a" },
 };
 
 /** Shared shading gradients. Identical in every figure, so repeating them is harmless; each figure carries its own
@@ -81,7 +87,7 @@ const limb = (x1: number, y1: number, w1: number, x2: number, y2: number, w2: nu
 
 /** One person at (x, y) feet position, scaled. `face` −1 turns them to the left (mirrored). */
 export function figureSvg(s: FigureSpec, x: number, y: number, scale = 1, face: 1 | -1 = 1, cls = "") {
-  const skin = SKIN[s.look.skin] ?? SKIN[1], hair = HAIR_COLORS[s.look.hairColor] ?? HAIR_COLORS[0];
+  const skin = s.skinTone ?? SKIN[s.look.skin] ?? SKIN[1], hair = HAIR_COLORS[s.look.hairColor] ?? HAIR_COLORS[0];
   const d = DRESS[s.dress], female = s.sex === "f", sealed = s.armor === "hazmat" || s.armor === "leadsuit" || s.armor === "contsuit";
   const coat = sealed ? suitColor(s.armor) : d.coat, coatDk = tone(coat, 0.74), coatLt = tone(coat, 1.14);
   const trousers = sealed ? suitColor(s.armor) : d.trousers;
@@ -120,7 +126,16 @@ export function figureSvg(s: FigureSpec, x: number, y: number, scale = 1, face: 
   // ---- the weapon at port arms, then the arms and hands over it ----
   const sleeve = coat;
   const handR: [number, number] = [8, -208], handL: [number, number] = [-28, -274];
-  if (s.weapon) {
+  if (s.weapon && s.pose === "aim") {
+    // shouldered: the butt in the right shoulder, the bore level at the cheek, pointed out to the figure's right
+    const f = FRAMES[s.weapon] ?? FRAMES.m1_garand, k = 0.235, bx = sh - 34, by = -262;
+    handR[0] = bx + (f.grip + 14) * k; handR[1] = by + 12;
+    handL[0] = bx + Math.min(f.muzzle - 60, Math.max(f.rx[1] + 30, (f.rx[1] + f.muzzle) / 2)) * k; handL[1] = by + 6;
+    L.push(`<g transform="translate(${bx} ${by}) scale(${k})">${weaponSide(s.weapon, s.attachment)}</g>`);
+    L.push(limb(sh - 2, -270, 13, sh + 10, -240, 11, sleeve), limb(sh + 10, -240, 11, handR[0], handR[1] + 2, 9, tone(sleeve, 0.95)));
+    L.push(limb(-sh + 2, -270, 13, -4, -236, 11, tone(sleeve, 0.92)), limb(-4, -236, 11, handL[0] - 2, handL[1] + 3, 9, tone(sleeve, 0.97)));
+    L.push(hand(handR[0], handR[1], sealed ? "#2c2c2a" : skin), hand(handL[0], handL[1], sealed ? "#2c2c2a" : skin));
+  } else if (s.weapon) {
     const f = FRAMES[s.weapon] ?? FRAMES.m1_garand, k = 0.235, ang = -118, rad = ang * Math.PI / 180;
     const ux = Math.cos(rad), uy = Math.sin(rad);
     // place the frame so its grip sits in the right hand, then put the left hand on the fore-end

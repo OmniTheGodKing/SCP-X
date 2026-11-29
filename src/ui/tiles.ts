@@ -135,6 +135,17 @@ function paint(ctx: CanvasRenderingContext2D) {
   for (const l of L.def.links ?? []) for (const [x, y] of [l.a, l.b]) linkTile(ctx, x, y, l.kind);
   for (let y = 0; y < L.H; y++) for (let x = 0; x < L.W; x++) { if (tileAt(x, y) === WINDOW) windowTile(ctx, x, y, th.mat); else if (tileAt(x, y) === PART) partition(ctx, x, y); }
 
+  // UI/UX overhaul: depth. Light comes from the upper left, as it does on the standing figures, so walls and full
+  // cover throw a soft shadow onto the floor to their south and east, and half cover a shorter one.
+  const caster = (x: number, y: number) => { const t = tileAt(x, y); return t === WALL || t === FULL || t === STEEL ? 1 : t === HALF || t === DRUM ? 0.5 : 0; };
+  for (let y = 0; y < L.H; y++) for (let x = 0; x < L.W; x++) {
+    if (!passable(x, y) || caster(x, y)) continue;
+    const px = x * TS, py = y * TS, n = caster(x, y - 1), w = caster(x - 1, y), nw = caster(x - 1, y - 1);
+    if (n) { const g = ctx.createLinearGradient(0, py, 0, py + TS * 0.55 * n); g.addColorStop(0, `rgba(0,0,0,${0.38 * n})`); g.addColorStop(1, "rgba(0,0,0,0)"); ctx.fillStyle = g; ctx.fillRect(px, py, TS, TS * 0.55 * n); }
+    if (w) { const g = ctx.createLinearGradient(px, 0, px + TS * 0.4 * w, 0); g.addColorStop(0, `rgba(0,0,0,${0.3 * w})`); g.addColorStop(1, "rgba(0,0,0,0)"); ctx.fillStyle = g; ctx.fillRect(px, py, TS * 0.4 * w, TS); }
+    if (nw && !n && !w) { const g = ctx.createRadialGradient(px, py, 0, px, py, TS * 0.5); g.addColorStop(0, "rgba(0,0,0,.28)"); g.addColorStop(1, "rgba(0,0,0,0)"); ctx.fillStyle = g; ctx.fillRect(px, py, TS * 0.5, TS * 0.5); }
+  }
+
   // 5. room names stencilled faintly on the floor, and the tile grid so moves can be counted
   roomLabels(ctx, areas);
   ctx.strokeStyle = "rgba(255,255,255,0.045)"; ctx.lineWidth = 1;

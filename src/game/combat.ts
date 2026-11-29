@@ -332,7 +332,7 @@ export async function moveUnit(u: Unit, path: Pt[]) {
     // Tactical overhaul T4.5/T4.6: anyone watching reacts to hostile movement they can make out
     await reactTo(u, first);
     first = false;
-    if (isTeam(u) || seen(x, y)) await sleep(60);
+    if (isTeam(u) || seen(x, y)) await sleep(100);   // UI/UX overhaul: a pace that reads as a walk (the figure's stride bob matches)
   }
   // having arrived, they turn to face the nearest enemy they can see (otherwise they keep facing the way they walked)
   if (u.alive && !u.downed && (isTeam(u) || u.side === "raider")) faceThreat(u);

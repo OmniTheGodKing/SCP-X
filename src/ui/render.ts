@@ -13,6 +13,7 @@ import { createFx } from "./fxdraw";
 import { bubbles, createLiving, mist } from "./living";
 import { hidden939, inFace, isDown682, isNewScp, isTarget } from "../game/scp4b";
 import type { Effect } from "../game/types";
+import { drawStanding, facingWedge } from "./billboard";
 import { animOf, badge, drawBase, drawFallen, drawPerson, drawRadio, drawRecords, lookFor, noteEffects, placeOf, resetAnims } from "./sprites";
 import { escaping } from "../game/scp173";
 import { detectRange } from "../game/insurgency";
@@ -36,9 +37,14 @@ export function viewRows() { const f = L.def.floors?.[view.floor]; return f ? { 
 export const overlayHook: { fn: ((ctx: CanvasRenderingContext2D, now: number) => void) | null } = { fn: null };
 export function createRenderer(cv: HTMLCanvasElement) {
   const ctx = cv.getContext("2d")!;
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
   // Phase 4C: a map with floors shows one floor at a time (view.floor), drawn from its own rows
   const floorH = L.def.floors ? L.def.floors[0].y1 - L.def.floors[0].y0 + 1 : L.H;
+  // UI/UX overhaul: the map is scaled up to fill the screen, so it is drawn at the size it will be shown (and the
+  // screen's pixel density), up to 3x, to keep standing figures and text sharp
+  const ar = (L.W * TS) / (floorH * TS);
+  cv.style.setProperty("--ar", ar.toFixed(4));
+  const shown = Math.min(cv.parentElement?.clientWidth || L.W * TS, (window.innerHeight - 190) * ar);
+  const dpr = Math.min(3, (window.devicePixelRatio || 1) * Math.max(1, shown / (L.W * TS)));
   cv.width = L.W * TS * dpr; cv.height = floorH * TS * dpr;
   view.floor = L.def.floors && S.units.some(u => u.side === "mtf") ? floorOf(S.units.find(u => u.side === "mtf")!.y) : 0;
   resetAnims();
@@ -247,10 +253,20 @@ export function createRenderer(cv: HTMLCanvasElement) {
     badge(ctx, cx + 10, cy + 10, "39", "#c2626a");
   }
 
+  /** How far up the HP bar, action pips and tags sit: above the head of a standing figure. */
+  let lift = 0;
   function hpBar(u: Unit, cx: number, cy: number) {
-    const w = 20, frac = Math.max(0, u.hp / u.maxHp);
-    ctx.fillStyle = "#0f1317"; ctx.fillRect(cx - w / 2 - 1, cy - 20, w + 2, 4);
-    ctx.fillStyle = u.side === "raider" || u.side === "zombie" ? C.alert : "#9cd0a6"; ctx.fillRect(cx - w / 2, cy - 19, w * frac, 2);
+    const w = 20, frac = Math.max(0, u.hp / u.maxHp), y = cy - 20 - lift;
+    ctx.fillStyle = "#0f1317"; ctx.fillRect(cx - w / 2 - 1, y, w + 2, 4);
+    ctx.fillStyle = u.side === "raider" || u.side === "zombie" ? C.alert : "#9cd0a6"; ctx.fillRect(cx - w / 2, y + 1, w * frac, 2);
+  }
+  /** UI/UX overhaul: a person standing on their tile as their own figure, the facing wedge on the ground under them;
+   *  the top-down drawing until the figure's image is ready. */
+  function stand(u: Unit, p: ReturnType<typeof placeOf>, look: ReturnType<typeof lookFor>, opts: Parameters<typeof drawPerson>[5], col: string, now: number) {
+    facingWedge(ctx, p.x, p.y, p.ang, col);
+    const o = opts ?? {};
+    const ok = drawStanding(ctx, u, p.x, p.y, p.ang, { hurt: o.hurt ?? 0, flash: !!o.flash, kick: o.kick ?? 0, flinch: o.flinch ?? 0, moving: p.moving, moveAng: p.ang, aim: !!u.overwatch || now - p.a.fired < 700, panicked: u.side === "mtf" && isPanicked(u), now });
+    if (ok) lift = 30; else drawPerson(ctx, p.x, p.y, p.ang, look, opts);
   }
 
   /** A detected but unidentified contact: a dark figure with a question mark, nothing more. */
@@ -262,6 +278,7 @@ export function createRenderer(cv: HTMLCanvasElement) {
     badge(ctx, p.x + 10, p.y + 10, "?", "#9aa3ab");
   }
   function drawUnit(u: Unit, now: number) {
+    lift = 0;
     const p = placeOf(u, now), cx = p.x, cy = p.y;
     const hurt = Math.max(0, 1 - (now - p.a.hit) / 280), flash = now - p.a.fired < 110, bob = p.moving ? Math.sin(now / 35) * 0.8 : 0;
     // Phase 4G: recoil after firing, a duck aside from a near miss, the weapon down while reloading, blood when badly hurt
@@ -299,15 +316,15 @@ export function createRenderer(cv: HTMLCanvasElement) {
     const look = lookFor(u);
     if (u.side === "zombie" && u.rioter) {
       drawBase(ctx, cx, cy, "circle", "#b8463b", true);
-      drawPerson(ctx, cx, cy, p.ang, look, { hurt, bob });
+      stand(u, p, look, { hurt, bob }, "#b8463b", now);
       badge(ctx, cx + 9, cy + 9, "R", C.subject);
       hpBar(u, cx, cy);
-      if (u.restrained) tag("CUFFED", cx, cy - 18, C.manila);
+      if (u.restrained) tag("CUFFED", cx, cy - 18 - lift, C.manila);
       return;
     }
     if (u.side === "zombie") {
       drawBase(ctx, cx, cy, "circle", u.flesh ? "#8c2c34" : "#6f7a5c");
-      if (u.flesh) drawFlesh(cx, cy, now); else drawPerson(ctx, cx, cy, p.ang, look, { hurt, bob });
+      if (u.flesh) drawFlesh(cx, cy, now); else stand(u, p, look, { hurt, bob }, "#6f7a5c", now);
       badge(ctx, cx + 9, cy + 9, u.flesh ? "6" : "2", u.flesh ? "#c2626a" : "#9aa588");
       hpBar(u, cx, cy);
       return;
@@ -322,10 +339,10 @@ export function createRenderer(cv: HTMLCanvasElement) {
     if (u.side === "mtf") {
       const pan = isPanicked(u), col = pan ? "#55636f" : u.guard ? "#9fb3c4" : C.mtf;
       drawBase(ctx, cx, cy, u.guard ? "rsquare" : "circle", col);
-      drawPerson(ctx, cx, cy, p.ang, look, { hurt, flash, bob, ...pose, raised: !!u.overwatch });
+      stand(u, p, look, { hurt, flash, bob, ...pose, raised: !!u.overwatch }, col, now);
       badge(ctx, cx + 10, cy + 10, pan ? "!!" : u.guard ? "S" : String(u.slot ?? ""), col);
-      shieldBadge(u, cx - 12, cy - 11);
-      if (S.phase === "player" && !u.downed) apPips(u, cx, cy - 24);
+      shieldBadge(u, cx - 12, cy - 11 - lift);
+      if (S.phase === "player" && !u.downed) apPips(u, cx, cy - 24 - lift);
       if (S.concealed) { ctx.strokeStyle = C.ok; ctx.lineWidth = 1.5; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.arc(cx, cy, 16, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
       if (u.overwatch) { ctx.strokeStyle = C.manila; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, 16, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke(); }
     } else if (u.side === "raider") {
@@ -333,7 +350,7 @@ export function createRenderer(cv: HTMLCanvasElement) {
       if (u.downed) { drawFallen(ctx, cx, cy, p.ang, look, false); drawBase(ctx, cx, cy, "diamond", col); }
       else {
         drawBase(ctx, cx, cy, "diamond", u.role === "commander" ? C.manila : col);
-        drawPerson(ctx, cx, cy, p.ang, look, { hurt, flash, bob, ...pose, raised: !!u.overwatch });
+        stand(u, p, look, { hurt, flash, bob, ...pose, raised: !!u.overwatch }, col, now);
         // specialists carry a letter: S sniper, X sapper, O officer, ★ the commander
         const mark = { sniper: "S", demo: "X", officer: "O", commander: "★" }[u.role as string];
         if (mark) badge(ctx, cx + 10, cy + 10, mark, u.role === "commander" ? C.manila : col);
@@ -345,20 +362,20 @@ export function createRenderer(cv: HTMLCanvasElement) {
       if (u.vehicle) { drawLorry(cx, cy, p.ang); return; }
       if (u.radio) drawRadio(ctx, cx, cy);
       else if (u.record) drawRecords(ctx, cx, cy);
-      else drawPerson(ctx, cx, cy, p.ang, look, { hurt, bob });
+      else stand(u, p, look, { hurt, bob }, col, now);
       badge(ctx, cx + 10, cy + 10, u.radio ? "X" : u.record ? "F" : u.dosed ? "✓" : u.witness ? "W" : u.researcher ? (S.setup.kind === "rescue" ? "L" : "R") : "C", col);
-      if (u.researcher && u.followId) tag("FOLLOWING", cx, cy - 18, C.ok);
-      if (u.spooked && !u.dosed) tag("!", cx + 10, cy - 10, C.alert);
+      if (u.researcher && u.followId) tag("FOLLOWING", cx, cy - 18 - lift, C.ok);
+      if (u.spooked && !u.dosed) tag("!", cx + 10, cy - 10 - lift, C.alert);
       return;
     } else {
       // D-Class: the work detail gets a solid ring, loose ones a broken one
       drawBase(ctx, cx, cy, "circle", u.side === "dclass" ? "#f2e6c9" : C.subject, u.side !== "dclass");
-      drawPerson(ctx, cx, cy, p.ang, look, { hurt, bob, flinch: fl, bloodied: pose.bloodied, seed: pose.seed });
+      stand(u, p, look, { hurt, bob, flinch: fl, bloodied: pose.bloodied, seed: pose.seed }, u.side === "dclass" ? "#f2e6c9" : C.subject, now);
       badge(ctx, cx + 10, cy + 10, "D", C.subject);
-      if (u.side === "dclass" && S.phase === "player") apPips(u, cx, cy - 24);
+      if (u.side === "dclass" && S.phase === "player") apPips(u, cx, cy - 24 - lift);
     }
-    if (u.staring) drawEye(cx + 10, cy - 10);
-    if (u.restrained) tag("CUFFED", cx, cy - 18, C.manila);
+    if (u.staring) drawEye(cx + 10, cy - 10 - lift);
+    if (u.restrained) tag("CUFFED", cx, cy - 18 - lift, C.manila);
     if (u.carrying) tag("CARRYING", cx, cy + 20, C.manila);
     if ((u.hunkerUntil ?? -1) >= S.turn) tag("HUNKERED", cx, cy + 20, C.ok);
     if (u.side !== "subject") hpBar(u, cx, cy);
@@ -498,6 +515,9 @@ export function createRenderer(cv: HTMLCanvasElement) {
       }
     }
     living.lights(ctx, now);
+    // UI/UX overhaul: a soft vignette, so the eye settles on the middle of the field rather than its edges
+    { const W = L.W * TS, H = L.H * TS, g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.72);
+      g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,.42)"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
     drawHatch();
     const sel = S.selected, playing = canAct();
     const st = S.statue;
@@ -604,7 +624,8 @@ export function createRenderer(cv: HTMLCanvasElement) {
       tag(`LURE · T${l.until}`, cx, cy + 16, C.manila);
     }
 
-    for (const u of S.units) {
+    // by row: a standing figure overlaps the tile behind it, so the ones nearer the bottom of the map draw last
+    for (const u of [...S.units].sort((a, b) => a.y - b.y)) {
       if (!u.alive || u.saved || u.carriedBy) continue;
       if (!isTeam(u) && !seen(u.x, u.y) && !u.restrained) continue;
       if (hidden939(u)) continue;

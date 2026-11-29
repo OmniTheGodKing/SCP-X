@@ -18,7 +18,7 @@ const anims = new Map<string, Anim>();
 let seenEffects = new WeakSet<object>();
 export function resetAnims() { anims.clear(); seenEffects = new WeakSet(); }
 
-const MOVE_MS = 70;
+const MOVE_MS = 105;   // just over a step of moveUnit, so a walk is one continuous glide
 /** Where to draw a unit now and which way it faces, sliding it toward the tile it has moved to. */
 export function placeOf(u: Unit, now: number): { x: number; y: number; ang: number; moving: boolean; a: Anim } {
   const tx = u.x * TS + TS / 2, ty = u.y * TS + TS / 2;

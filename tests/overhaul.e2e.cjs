@@ -155,6 +155,20 @@ const solidButtons = async p => {
   check('M3: with Scene motion off, the scene holds still', g1.equals(g2));
   await E(() => localStorage.removeItem('site19-scene-motion'));
 
+  // ---- the tactical map: it fills the screen, and operatives stand on it as themselves ----
+  await p.goto(GAME_URL); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(300);
+  await p.evaluate(() => { const c = window.__site19.campaign; c.tutorial = false; c.day = 400; });
+  await require('./lib.cjs').dbg(p, 'strike'); await p.click('[data-tab="command"]');
+  const sid = await E(() => { const c = window.__site19.campaign; const i = c.incidents.find(i => i.kind === 'strike'); i.map = 'wingC'; return i.id; });
+  await require('./lib.cjs').planIncident(p, sid); await p.click('#launchBtn'); await p.waitForTimeout(300);
+  if (await E(() => !!window.__site19.campaign.outbound)) await require('./lib.cjs').dbg(p, 'land');
+  await p.waitForTimeout(1200); await close(p);
+  const tac = await E(() => { const r = document.querySelector('#cv').getBoundingClientRect(); return { w: r.width, h: r.height, vw: innerWidth, vh: innerHeight }; });
+  check('T1: the tactical map takes most of the screen', tac.w > tac.vw * 0.65 || tac.h > tac.vh * 0.7, tac);
+  const standing = await E(() => { const S = window.__site19.mission, st = new Set(window.__site19.standing); return S.units.filter(u => u.side === 'mtf' && u.alive && u.opId).map(u => st.has(u.id)); });
+  check('T2: every operative stands on the map as their own figure', standing.length > 0 && standing.every(Boolean), standing);
+  await p.screenshot({ path: `${OUT}/overhaul-tactical.png` });
+
   // ---- the tactical screen (the sandbox map) ----
   await p.goto(GAME_URL + '#lab'); await p.waitForTimeout(800);
   const tac = await solidButtons(p);

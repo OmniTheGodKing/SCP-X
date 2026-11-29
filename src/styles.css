@@ -550,3 +550,10 @@ ul.fin.entries .hday { margin-right: 8px; }
 .dbg-table td { padding: 2px 12px 2px 0; vertical-align: top; }
 .dbg-list { margin: 2px 0 8px; padding-left: 16px; font-size: 12px; }
 .file .linkbtn { color: var(--paper-ink); font-weight: 600; }
+/* UI/UX overhaul, tactical: the map takes the screen. The page goes full width, the side column narrows, and the
+   canvas grows to the space between the header and the action bar at the map's own proportions. */
+main.wrap:has(#actionBar) { max-width: none; }
+main.wrap:has(#actionBar) .layout { grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; }
+@media (min-width: 900px) {
+  main.wrap:has(#actionBar) .board canvas { width: min(100%, calc((100vh - 190px) * var(--ar, 1.55))); max-width: 100%; max-height: none; height: auto; margin: 0 auto; }
+}
