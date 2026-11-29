@@ -163,8 +163,8 @@ const solidButtons = async p => {
   await require('./lib.cjs').planIncident(p, sid); await p.click('#launchBtn'); await p.waitForTimeout(300);
   if (await E(() => !!window.__site19.campaign.outbound)) await require('./lib.cjs').dbg(p, 'land');
   await p.waitForTimeout(1200); await close(p);
-  const tac = await E(() => { const r = document.querySelector('#cv').getBoundingClientRect(); return { w: r.width, h: r.height, vw: innerWidth, vh: innerHeight }; });
-  check('T1: the tactical map takes most of the screen', tac.w > tac.vw * 0.65 || tac.h > tac.vh * 0.7, tac);
+  const tmap = await E(() => { const r = document.querySelector('#cv').getBoundingClientRect(); return { w: r.width, h: r.height, vw: innerWidth, vh: innerHeight }; });
+  check('T1: the tactical map takes most of the screen', tmap.w > tmap.vw * 0.65 || tmap.h > tmap.vh * 0.7, tmap);
   const standing = await E(() => { const S = window.__site19.mission, st = new Set(window.__site19.standing); return S.units.filter(u => u.side === 'mtf' && u.alive && u.opId).map(u => st.has(u.id)); });
   check('T2: every operative stands on the map as their own figure', standing.length > 0 && standing.every(Boolean), standing);
   await p.screenshot({ path: `${OUT}/overhaul-tactical.png` });

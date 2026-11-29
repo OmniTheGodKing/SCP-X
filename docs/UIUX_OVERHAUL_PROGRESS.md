@@ -190,3 +190,31 @@ clickable person, so their box doesn't change as they idle (automated clicks wai
 
 Not animated: walking cycles (operatives glide with a step bob rather than moving their legs), the tactical layer,
 and the Geoscape's map itself beyond the existing flight and marker motion.
+
+## Tactical view pass
+
+Direction chosen: people stand on the top-down map as figures (a 3/4 "billboard" view), the same figures as the
+strategic screens.
+
+- **Standing figures** (`src/ui/billboard.ts`): each person is the SVG figure, drawn once into a cached image per
+  look and pose and placed on their tile every frame. Operatives use their own look, kit and weapon (registered from
+  `main.ts` via `operativeFigure`, with the armor they actually deployed with). Guards, Insurgents (new dark
+  irregular dress), civilians and researchers (new civilian dress, lab coats), D-Class and SCP-049's instances (grey
+  skin) get their own. Anomalies, objects, vehicles and SCP-035's host keep their existing drawings; people lying down
+  (wounded or dead) keep the top-down drawing, which suits something seen from above.
+- **Readability:** the side's ring stays on the ground under each figure; facing is a wedge on the ground plus the
+  figure turning left or right; HP bars, action pips, cover shields and tags move above the head; figures draw in row
+  order so nearer ones overlap the row behind.
+- **Motion:** breathing at rest (off with Scene motion or reduced motion); a step bob and a lean while moving; a new
+  "aim" pose (weapon shouldered) when firing or on overwatch, with recoil and a muzzle flash; a hurt flash and a
+  flinch shake. A step now takes 100 ms instead of 60 so a move reads as a walk (enemy turns on Fast still go at a
+  third of that).
+- **Screen:** the mission page goes full width; the map scales to the space between the header and the action bar
+  at its own proportions, drawn at matching resolution (up to 3x) so figures and text stay sharp.
+- **Depth:** walls and full cover cast soft shadows south and east (the same upper-left light as the figures), half
+  cover a shorter one; a soft vignette over the field.
+- Tests: `overhaul.e2e.cjs` T1 (the map takes most of the screen) and T2 (every operative is drawn standing as their
+  own figure, via `window.__site19.standing`). All tactical suites pass with the new rendering and pace.
+
+Not done: a walk cycle with moving legs, back views (figures are front-on, so someone facing north still shows their
+face), and an isometric map.
